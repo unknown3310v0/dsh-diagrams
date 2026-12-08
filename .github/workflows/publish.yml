@@ -36,17 +36,22 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
+      # pnpm 11 要求 Node >= 22.13（它依赖 node:sqlite 这个内置模块）。
+      # 之前固定 Node 20，跑了就会 ERR_UNKNOWN_BUILTIN_MODULE 直接失败。
+      # 放在 setup-node 之后，确保用的就是上面那个 Node。
       - name: 安装 pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 11
 
       - name: 安装依赖
-        # --lockfile-only 时不需要联网装包；这里装完整依赖以便跑自检。
-        run: pnpm install --frozen-lockfile || pnpm install
+        # 三个包都没有外部运行时依赖，这里装的主要是 workspace 内的软链。
+        # pnpm publish 靠这层软链识别 workspace:* 并替换成真实版本号，
+        # 所以不能省；但允许它失败重试一次，避免 registry 抖动直接卡死发布。
+        run: pnpm install --no-frozen-lockfile || pnpm install --no-frozen-lockfile
 
       - name: 自检（不发版不动这几项）
         run: |
