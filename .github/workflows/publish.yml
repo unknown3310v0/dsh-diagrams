@@ -61,8 +61,13 @@ jobs:
 
       - name: 校验 tag 与 package.json 版本一致
         # 防止 v0.2.3 的 tag 却发出 0.2.2 的包——这种错一旦上了 registry 无法撤销。
+        #
+        # 只在 tag 触发时校验：手动触发（workflow_dispatch）时 GITHUB_REF_NAME 是
+        # 分支名（main），拿它跟版本号比必然对不上，dry-run 会直接卡在这一步。
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           TAG="${GITHUB_REF_NAME#v}"
+          echo "tag = $TAG"
           for p in mermaid plantuml bundle; do
             V=$(node -p "require('./packages/$p/package.json').version")
             if [ "$V" != "$TAG" ]; then
@@ -71,6 +76,14 @@ jobs:
             fi
           done
           echo "三个包版本均为 $TAG ✓"
+
+      - name: 手动触发时提示版本
+        # 手动跑没有 tag，就把三个包的版本打出来，让人确认要发的是哪一版。
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          for p in mermaid plantuml bundle; do
+            echo "$p -> $(node -p "require('./packages/$p/package.json').version")"
+          done
 
       - name: 发布 dsh-diagram-mermaid
         working-directory: packages/mermaid
