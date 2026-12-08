@@ -1,0 +1,9 @@
+# 插入 PlantUML 渲染插件。name 必须是裸包名，浏览器半侧才会挂上。
+- insert:
+    - id: diagram-plantuml
+      name: 'dsh-diagram-plantuml'
+      config:
+        # 渲染服务地址。只填 host:port 即可，路径固定为 /uml_to_image。
+        # 也接受完整 URL（http://host:port/uml_to_image）。
+        # 留空则只读环境变量 NEBULA_PLANTUML_URL；两者都空时代理回 503 并给出配置命令。
+        endpoint: ''

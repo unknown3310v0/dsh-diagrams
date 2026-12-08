@@ -1,0 +1,21 @@
+# 聚合包：一次挂上 Mermaid 与 PlantUML 两个真实插件。
+#
+# 三种装法都成立：
+#   1. 装本包（dsh-diagrams）        → 两个插件都可用，下面两行各是一个 loader 开关
+#   2. 装 dsh-diagram-mermaid       → 只挂 Mermaid
+#   3. 装 dsh-diagram-plantuml      → 只挂 PlantUML
+#
+# 行 id 用 diagram-* 前缀：这样本包与"用户自己单独装了某个子包"可以共存，
+# 不会因为 id 相同互相顶掉（参考 @linxin666/dsh-web-all 的命名空间做法）。
+#
+# 想默认关掉其中一个：在用户层写同 id 的 disabled: true 覆盖即可，
+# 例如只想要 Mermaid 的人，装聚合包后把 diagram-plantuml 关掉，
+# 不必卸载重装——这正是聚合包存在的意义。
+#
+# 加载顺序：mermaid 行必须在前。两个包现在都能各自注入共享外壳（幂等），
+# 顺序不再是硬依赖，但保持 mermaid 优先可让外壳更早到位，卡片不会闪一下源码态。
+- insert:
+    - id: diagram-mermaid
+      name: 'dsh-diagram-mermaid'
+    - id: diagram-plantuml
+      name: 'dsh-diagram-plantuml'

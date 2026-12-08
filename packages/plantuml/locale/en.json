@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Nebula PlantUML diagrams",
+    "description": "Render PlantUML code fences as zoomable, downloadable diagrams."
+  }
+}

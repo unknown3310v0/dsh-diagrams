@@ -1,0 +1,7 @@
+# 插入 Mermaid 渲染插件。name 必须是裸包名，浏览器半侧才会挂上。
+#
+# 本插件同时负责把共享外壳 dsh-diagrams 注入页面（/nebula-ui/nebula-ui.js），
+# 因此它必须排在 dsh-diagram-plantuml 之前加载——plantuml 依赖这个外壳。
+- insert:
+    - id: diagram-mermaid
+      name: 'dsh-diagram-mermaid'

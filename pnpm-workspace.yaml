@@ -1,0 +1,11 @@
+# pnpm 工作区声明。
+#
+# 根 package.json 用的是 npm 风格的 "workspaces" 字段，而发布依赖 pnpm publish
+# 把 dependencies 里的 "workspace:*" 替换成真实版本号——该替换只在 pnpm 认出这是
+# 工作区包时才发生。缺了本文件，pnpm publish 会把 workspace:* 原样发上 registry，
+# 用户 npm install 直接报 "Unsupported URL Type workspace:"。
+#
+# 两者并存是刻意的：npm 的 workspaces 供本地 link/node_modules 布局，
+# 本文件只负责让发布替换生效。不要删。
+packages:
+  - 'packages/*'

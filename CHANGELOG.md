@@ -1,0 +1,118 @@
+# 变更记录
+
+## 0.2.2
+
+### PlantUML 插件开箱即用：不再需要自己配渲染服务
+
+以前不配 `NEBULA_PLANTUML_URL` 就回 503，外部用户拿到包也画不出图。
+现在**不配置任何东西，默认使用公网 `https://www.plantuml.com/plantuml`**。
+
+同时支持两种后端协议，**由地址自动判定，用户不需要配置协议名**：
+
+| 地址特征 | 协议 | 请求方式 |
+|---|---|---|
+| 路径含 `uml_to_image` | custom | `POST {"encoded": base64}` → JSON |
+| 路径以 `/plantuml` 结尾 | official | `GET /png/<6bit 编码>` → image/png |
+| 非默认端口 | custom | 同上 |
+| 其余（含完全不配） | official | 同上 |
+
+自建服务（公司内网那套）的行为**完全没变**，原有配置继续有效。
+
+判定顺序：`uml_to_image` → `/plantuml` → 非默认端口 → 默认 official。
+
+### 注意：图源码会发往公网
+
+使用默认配置时，图的源码会被发送到 `plantuml.com`。启动日志会明确警告这一点。
+涉及业务信息的图请改用自建服务。
+
+### 修复
+
+- **官方服务语法错误时返回 HTTP 400 但 Content-Type 是 image/png**（图里画的是错误原因）。
+  早先按状态码判定会把它当失败，用户只看得到"上游返回 400"而看不到真正的语法错误。
+  现在**只按 Content-Type 判定成败**，那张错误图会正常显示出来。
+
+### 工程
+
+- `test/host.mjs` 重写用例 1（未配置不再报错，改为回落官方服务），
+  新增用例 1b（协议判定矩阵）与 1c（6-bit 编码形状校验）。
+
+## 0.2.1
+
+### 新结构：三个包，三种装法
+
+首次发布到 npm。包结构从「两个功能包 + 一个共享库包」改为：
+
+| 包 | 是什么 |
+|---|---|
+| `dsh-diagrams` | **聚合包**，只有 `cordis.patch.yml`，不含功能代码 |
+| `dsh-diagram-mermaid` | Mermaid 渲染，自带内联的 UI 外壳 |
+| `dsh-diagram-plantuml` | PlantUML 渲染，自带内联的 UI 外壳 |
+
+三种装法都成立：
+
+1. 装 `dsh-diagrams` → 两个渲染器都可用，可用 `disabled: true` 单独关掉任一个
+2. 装 `dsh-diagram-mermaid` → 只有 Mermaid
+3. 装 `dsh-diagram-plantuml` → 只有 PlantUML
+
+原来单独的 `dsh-nebula-ui` 包**不再发布**，它被内联成两份拷贝分别放进两个功能包。
+
+这么改是为了修两个问题：用户会看到一个自己不该装的包；以及外壳**只由 mermaid 注入**，
+导致只装 plantuml 的人完全拿不到外壳、一张图都渲染不出来。
+现在两个包各自注入，互不依赖，`shell.js` 里的幂等守卫保证同时装也只会初始化一次。
+
+代价是改外壳要同步改两处——`scripts/check.mjs` 会逐字节比对两份，漏改直接变红。
+
+### 命名
+
+包名从工作区内部的 `dsh-nebula-*` 调整为上面的名字。
+原因：`dsh-nebula` 已被 npm 上的第三方 DSH 插件占用（主题/天气类），沿用该前缀会让用户
+误以为这些包是它的配套模块。两个功能包用单数 `dsh-diagram-*`，是为了与已存在的
+`dsh-diagram`（Excalidraw 插件）区分。
+
+因为这是**首次发布**，旧名从未上过 registry，不存在迁移负担。
+
+客户端模块 id、`cordis.patch.yml` 的插件 id 与日志前缀已同步改名；
+HTTP 路由前缀（`/nebula-ui/*`、`/nebula-mermaid/*`、`/nebula-plantuml/*`）保持不变，
+它们是本机内部路径，改名无收益。
+
+### 修复
+
+- **Mermaid 无法渲染，报「无法加载 /api/dsh-diagrams/vendor/mermaid.js」**。
+  （这个 `/api/dsh-diagrams/` 是当时那条失效代码里的历史路径，与本次的包名 `dsh-diagrams` 无关。）
+  该地址从未被任何 Host 半注册过；更麻烦的是 `/api` 是宿主的 RPC 专用前缀，
+  未带客户端凭证的请求会先被 `dsh-client-connection` 截走并回 `401 unauthorized`，
+  插件在同前缀下注册也抢不到。现在由 Mermaid 的 Host 半提供
+  `/nebula-mermaid/vendor/mermaid.js`，路径刻意避开 `/api`。
+  客户端候选地址按「新地址 → 旧地址兜底」排列，失败时会逐条列出每个候选的
+  失败原因，不再只报最后一个。
+- **引擎文件来源**：环境里可能只有 `dsh-mermaid` 的 ESM 版 `mermaid-runtime.js`
+  （结尾是 `export{...}`，用 `<script>` 加载会 `SyntaxError`）。Host 侧现在会把它
+  的导出改写成 `window.mermaid=<default>` 后再吐出；形态不匹配时宁可回 503，
+  也不吐半个坏脚本。找不到引擎时路由照常注册，返回 `503 + reason: vendor-missing`。
+- **超大源码导致连接被掐断**。PlantUML 代理原先在请求体超限时 `req.destroy()`，
+  浏览器只看到一次 socket 中断（表现为 `Failed to fetch`），用户无从得知是「图太大」。
+  现在回 `413 + reason: body-too-large` 并附可执行提示，客户端也能识别 413。
+- **放大视图滚轮缩放时背后的会话页面跟着滚**。`Lightbox` 原用 React 的 `onWheel`，
+  它是以 passive 方式挂载的，其中的 `preventDefault()` 被浏览器忽略。
+  改为 `ref + addEventListener('wheel', ..., { passive: false })`。
+- **图表区无法用键盘打开放大视图**。图表区补 `role="button"`、`tabIndex` 与
+  Enter/Space 支持。
+
+### 工程
+
+- 新增 `pnpm-workspace.yaml`。发布依赖 `pnpm publish` 把 `workspace:*` 替换成真实
+  版本号，而该替换只在 pnpm 认出工作区时发生；缺此文件会把 `workspace:*` 原样发上
+  registry，用户 `npm install` 直接失败。根 `package.json` 的 npm `workspaces` 字段保留，
+  供本地 link 布局使用。
+- `scripts/pack-all.mjs` 现在会**真的跑一次 `pnpm pack`** 并解开 tarball 校验替换结果，
+  不再只看配置文件在不在（`npm pack --dry-run` 展示的是源 package.json，看不出替换）。
+- `scripts/check.mjs` 增加两份 `shell.js` 的逐字节一致性校验与幂等挂载校验，
+  并适配新的三个包（含聚合包）结构。
+- `test/host.mjs` 增加三条回归防护：Mermaid 引擎路由不得落在 `/api` 前缀下；
+  请求体超限必须回 413；**plantuml 必须能独立提供外壳**。
+- `test/parity.mjs` 在对照基线缺失时显式跳过并说明原因（基线在工作区迁移时移除），
+  不再以 `ENOENT` 崩溃，避免被误读成环境故障。
+
+## 0.2.0
+
+共享外壳重构：抽出 `dsh-nebula-ui`，两个图插件不再各带一份 330 行的同名部件。

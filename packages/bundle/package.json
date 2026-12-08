@@ -1,0 +1,54 @@
+{
+  "name": "dsh-diagrams",
+  "version": "0.2.2",
+  "description": "Aggregate bundle: installs both the Mermaid and PlantUML fence renderers for DSH at once, each individually toggleable. The two renderers can also be installed separately.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "cordis.patch.yml",
+    "icon.svg"
+  ],
+  "dependencies": {
+    "dsh-diagram-mermaid": "workspace:*",
+    "dsh-diagram-plantuml": "workspace:*"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "engines": {
+      "dsh": ">=0.2.0 <0.3.0"
+    }
+  },
+  "keywords": [
+    "deepseek",
+    "harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "diagram",
+    "mermaid",
+    "plantuml",
+    "uml",
+    "flowchart"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unknown3310v0/dsh-diagrams.git",
+    "directory": "packages/bundle"
+  },
+  "homepage": "https://github.com/unknown3310v0/dsh-diagrams#packages-bundle",
+  "bugs": {
+    "url": "https://github.com/unknown3310v0/dsh-diagrams/issues"
+  }
+}

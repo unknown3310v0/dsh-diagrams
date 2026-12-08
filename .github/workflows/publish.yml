@@ -1,0 +1,110 @@
+# 自动发布：push 形如 v0.2.2 的 tag 时，按依赖顺序把三个包发到 npm 公共 registry。
+#
+# 为什么按这个顺序：聚合包 dsh-diagrams 的 dependencies 里是
+#   dsh-diagram-mermaid / dsh-diagram-plantuml
+# 发上 registry 时 workspace:* 会被替换成具体版本号，所以两个子包必须先存在，
+# 否则用户装聚合包时会 404。顺序反了必挂。
+#
+# 为什么用 NPM_TOKEN 而不是 npm login：CI 里没法输入 2FA 验证码。
+# 对应的 Granular Access Token 必须是 "Read and write (publish and stage)" 级别。
+#
+# 为什么不用 npm publish 的退出码判断成功：npm 的 staged publishing 会先把版本
+# 收进暂存队列，命令返回 0 也不代表 registry 上真的有了。所以最后一步跑
+# scripts/verify-registry.mjs，按**版本号**轮询 registry 并核对产物内容。
+
+name: publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只演练，不真正发布'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: 安装依赖
+        # --lockfile-only 时不需要联网装包；这里装完整依赖以便跑自检。
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: 自检（不发版不动这几项）
+        run: |
+          node scripts/check.mjs
+          node test/host.mjs
+          node scripts/pack-all.mjs
+
+      - name: 校验 tag 与 package.json 版本一致
+        # 防止 v0.2.3 的 tag 却发出 0.2.2 的包——这种错一旦上了 registry 无法撤销。
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          for p in mermaid plantuml bundle; do
+            V=$(node -p "require('./packages/$p/package.json').version")
+            if [ "$V" != "$TAG" ]; then
+              echo "::error::packages/$p 的版本是 $V，与 tag $TAG 不一致"
+              exit 1
+            fi
+          done
+          echo "三个包版本均为 $TAG ✓"
+
+      - name: 发布 dsh-diagram-mermaid
+        working-directory: packages/mermaid
+        run: pnpm publish --access public --no-git-checks --registry=https://registry.npmjs.org ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          npm_config_//registry.npmjs.org/:_authToken: ${{ secrets.NPM_TOKEN }}
+
+      - name: 发布 dsh-diagram-plantuml
+        working-directory: packages/plantuml
+        run: pnpm publish --access public --no-git-checks --registry=https://registry.npmjs.org ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          npm_config_//registry.npmjs.org/:_authToken: ${{ secrets.NPM_TOKEN }}
+
+      - name: 发布聚合包 dsh-diagrams
+        working-directory: packages/bundle
+        run: pnpm publish --access public --no-git-checks --registry=https://registry.npmjs.org ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          npm_config_//registry.npmjs.org/:_authToken: ${{ secrets.NPM_TOKEN }}
+
+      - name: 校验 registry 上确实有这一版
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        # 这一步是真正的成败判据。前面的 publish 即使报错也可能已经进了暂存队列，
+        # 只有这里的轮询 + 内容比对通过，才算发成功。
+        run: node scripts/verify-registry.mjs
+
+      - name: 汇总
+        if: always()
+        run: |
+          {
+            echo "### 发布结果"
+            echo ""
+            echo "| 包 | 版本 |"
+            echo "|---|---|"
+            for p in mermaid plantuml bundle; do
+              NAME=$(node -p "require('./packages/$p/package.json').name")
+              V=$(node -p "require('./packages/$p/package.json').version")
+              echo "| \`$NAME\` | $V |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

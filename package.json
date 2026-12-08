@@ -1,0 +1,21 @@
+{
+  "name": "dsh-diagram-workspace",
+  "private": true,
+  "version": "0.2.2",
+  "description": "PlantUML and Mermaid fence renderers for DSH, sharing one browser UI shell.",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "dev": "node scripts/watch.mjs",
+    "dev:fast": "node scripts/watch.mjs --no-check",
+    "pack:all": "node scripts/pack-all.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

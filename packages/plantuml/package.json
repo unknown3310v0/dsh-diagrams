@@ -1,0 +1,59 @@
+{
+  "name": "dsh-diagram-plantuml",
+  "version": "0.2.2",
+  "description": "Render PlantUML code fences in DSH chat as zoomable diagrams, proxied through the Host so the browser never sees the backend address. Bundles its own copy of the shared UI shell.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/shell.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    },
+    "engines": {
+      "dsh": ">=0.2.0 <0.3.0"
+    }
+  },
+  "keywords": [
+    "deepseek",
+    "harness",
+    "dsh",
+    "dsh-plugin",
+    "plantuml",
+    "uml",
+    "diagram",
+    "dsh-bundle"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unknown3310v0/dsh-diagrams.git",
+    "directory": "packages/plantuml"
+  },
+  "homepage": "https://github.com/unknown3310v0/dsh-diagrams#packages-plantuml",
+  "bugs": {
+    "url": "https://github.com/unknown3310v0/dsh-diagrams/issues"
+  }
+}
