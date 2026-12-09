@@ -37,7 +37,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
+          # 刻意**不传 registry-url**。
+          #
+          # 传了它，setup-node 会在仓库根目录写一个 .npmrc，里面是
+          #   registry=https://registry.npmjs.org/
+          #   //registry.npmjs.org/:_authToken=
+          # 最后一行**空值**。项目级 .npmrc 的优先级高于 userconfig，
+          # 于是我们写进 NPM_CONFIG_USERCONFIG 的正确 token 被这个空值覆盖，
+          # pnpm 拿到的 token 是空串 → 匿名发布 → 要求 OTP → 报
+          # ERR_PNPM_OTP_NON_INTERACTIVE。
+          # 这也解释了为什么 npm whoami 能过、pnpm publish 却不能：
+          # 两者读配置的时机与路径不同，只有 publish 时用到被覆盖的那份。
+          #
+          # 认证完全交给下面"写入 .npmrc 认证"一步显式处理，不让这个 action 插手。
 
       # pnpm 11 要求 Node >= 22.13（它依赖 node:sqlite 这个内置模块）。
       # 之前固定 Node 20，跑了就会 ERR_UNKNOWN_BUILTIN_MODULE 直接失败。
@@ -66,6 +78,16 @@ jobs:
             echo "::error::NPM_TOKEN 为空。请到仓库 Settings → Secrets and variables → Actions 配置它"
             exit 1
           fi
+
+          # 保险：仓库根目录若存在 .npmrc（setup-node 可能生成一份 _authToken 为空的），
+          # 它的优先级高于 userconfig，会把正确 token 覆盖成空串。直接删掉。
+          if [ -f .npmrc ]; then
+            echo "发现仓库根有 .npmrc，内容如下（删除前）："
+            sed 's/\(_authToken=\).*/\1***/' .npmrc
+            rm -f .npmrc
+            echo "已删除仓库根 .npmrc"
+          fi
+
           TARGET="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
           mkdir -p "$(dirname "$TARGET")"
           printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' \
@@ -92,9 +114,23 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: 验证认证可用
-        # 尽早验证，别等发到一半才发现 token 是坏的。
-        # whoami 成功说明 token 有效且能通过认证。
+        # 这里必须验证 **pnpm 视角下**的 token，而不是 npm 的。
+        # 之前只跑 npm whoami，它一直能过，可 pnpm publish 照样
+        # ERR_PNPM_OTP_NON_INTERACTIVE —— 因为两者读到的配置不同，
+        # whoami 通过给了假的安全感。现在直接问 pnpm 要 token。
         run: |
+          echo "== pnpm 看到的 registry =="
+          pnpm config get registry
+
+          echo "== pnpm 看到的 token（只看长度，不打印内容）=="
+          TOKEN_SEEN=$(pnpm config get '//registry.npmjs.org/:_authToken' || true)
+          if [ -z "$TOKEN_SEEN" ] || [ "$TOKEN_SEEN" = "undefined" ]; then
+            echo "::error::pnpm 读不到 _authToken，发布必然失败。检查上面的写入步骤。"
+            exit 1
+          fi
+          echo "token 长度 = ${#TOKEN_SEEN}"
+
+          echo "== npm whoami =="
           npm whoami --registry=https://registry.npmjs.org
           echo "认证正常"
 
