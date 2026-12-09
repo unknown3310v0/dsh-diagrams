@@ -93,6 +93,16 @@ jobs:
           printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' \
             "$NODE_AUTH_TOKEN" > "$TARGET"
           echo "已写入 $TARGET"
+
+          # 三个包目录各写一份。
+          # pnpm publish 是在 working-directory（packages/xxx）里执行的，
+          # 而项目级 .npmrc 的优先级高于 userconfig——子目录里放一份，
+          # 就一定能读到正确 token，不受上层任何配置干扰。
+          for d in packages/mermaid packages/plantuml packages/bundle; do
+            printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' \
+              "$NODE_AUTH_TOKEN" > "$d/.npmrc"
+          done
+          echo "已写入三个包目录的 .npmrc"
           echo "文件行数: $(wc -l < "$TARGET")"
 
           # 校验不依赖正则：直接用 case 做子串判断。
