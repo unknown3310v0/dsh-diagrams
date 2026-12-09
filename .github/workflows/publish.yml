@@ -71,13 +71,23 @@ jobs:
           printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' \
             "$NODE_AUTH_TOKEN" > "$TARGET"
           echo "已写入 $TARGET"
-          # 确认写进去了，且 token 不是空串
-          if grep -q ':_authToken=.\\+' "$TARGET"; then
-            echo "认证行已就位（token 长度 ${#NODE_AUTH_TOKEN}）"
-          else
-            echo "::error::$TARGET 里没写入有效的 _authToken"
-            exit 1
-          fi
+          echo "文件行数: $(wc -l < "$TARGET")"
+
+          # 校验不依赖正则：直接用 case 做子串判断。
+          # 之前用 grep ':_authToken=.\+' 在 CI 上误报过——不同 grep/locale 下
+          # 转义行为不一致，写对了也会判失败。case 是 POSIX 内建的，没有这个问题。
+          FILE_CONTENT=$(cat "$TARGET")
+          case "$FILE_CONTENT" in
+            *"_authToken=$NODE_AUTH_TOKEN"*)
+              echo "认证行已就位（token 长度 ${#NODE_AUTH_TOKEN}）"
+              ;;
+            *)
+              echo "::error::$TARGET 里没有写入预期的 token"
+              # 不要打印 token 本身，只打印结构，避免泄露到日志
+              echo "文件首行前缀: $(head -c 40 "$TARGET")..."
+              exit 1
+              ;;
+          esac
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
