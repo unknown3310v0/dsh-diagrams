@@ -114,23 +114,46 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: 验证认证可用
-        # 这里必须验证 **pnpm 视角下**的 token，而不是 npm 的。
-        # 之前只跑 npm whoami，它一直能过，可 pnpm publish 照样
-        # ERR_PNPM_OTP_NON_INTERACTIVE —— 因为两者读到的配置不同，
-        # whoami 通过给了假的安全感。现在直接问 pnpm 要 token。
+        # 验证方式的选择花了几轮，记下来免得再走弯路：
+        #
+        # - npm whoami 能过，但 pnpm publish 仍可能失败（读的配置来源不同），
+        #   只靠它会给假的安全感。
+        # - pnpm config get //registry.npmjs.org/:_authToken 在 CI 的 pnpm 11 上
+        #   直接报 ERR_PNPM_CONFIG_GET_PROTECTED（受保护项不给读），
+        #   于是"读不到"被当成失败——**是我的检查方法有问题，不是配置有问题**。
+        #
+        # 现在用两条不碰保护机制的证据：
+        #   1) 文件内容直接 grep（确认 token 真的落盘了）
+        #   2) npm whoami（确认 token 被 registry 认可，且是从同一份 .npmrc 读的）
         run: |
-          echo "== pnpm 看到的 registry =="
-          pnpm config get registry
+          TARGET="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
 
-          echo "== pnpm 看到的 token（只看长度，不打印内容）=="
-          TOKEN_SEEN=$(pnpm config get '//registry.npmjs.org/:_authToken' || true)
-          if [ -z "$TOKEN_SEEN" ] || [ "$TOKEN_SEEN" = "undefined" ]; then
-            echo "::error::pnpm 读不到 _authToken，发布必然失败。检查上面的写入步骤。"
+          echo "== 认证文件 $TARGET =="
+          if grep -q '_authToken=' "$TARGET"; then
+            echo "包含 _authToken 行 ✓"
+          else
+            echo "::error::$TARGET 缺少 _authToken 行"
             exit 1
           fi
-          echo "token 长度 = ${#TOKEN_SEEN}"
+          # 值不能为空：匹配 "_authToken=" 后面至少还有一个字符
+          if grep -qE '_authToken=[^[:space:]]+' "$TARGET"; then
+            echo "_authToken 值非空 ✓"
+          else
+            echo "::error::_authToken 是空值——pnpm 必然匿名发布"
+            sed 's/\(_authToken=\).*/\1***/' "$TARGET"
+            exit 1
+          fi
 
-          echo "== npm whoami =="
+          echo "== 仓库根是否还有干扰用的 .npmrc =="
+          if [ -f .npmrc ]; then
+            echo "::error::仓库根存在 .npmrc，它会盖掉上面的认证，发布前应已删除"
+            sed 's/\(_authToken=\).*/\1***/' .npmrc
+            exit 1
+          else
+            echo "无 ✓"
+          fi
+
+          echo "== npm whoami（token 是否被 registry 认可）=="
           npm whoami --registry=https://registry.npmjs.org
           echo "认证正常"
 
