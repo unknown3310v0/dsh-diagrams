@@ -50,28 +50,34 @@ jobs:
       - name: 写入 .npmrc 认证
         # 这是发布能否成功的关键一步。
         #
-        # 之前用 env 变量 npm_config_//registry.npmjs.org/:_authToken 传 token，
-        # 但那个名字里有冒号和斜杠——**不是合法的环境变量名**，GitHub Actions 直接忽略，
-        # pnpm 于是变成匿名发布，npm 要求 OTP，CI 里没法输入，报
-        # ERR_PNPM_OTP_NON_INTERACTIVE。
+        # 踩过的两个坑，都是"看起来对但没生效"：
         #
-        # 写进 .npmrc 就没这个问题：npm 和 pnpm 都认这个文件。
+        # 坑 1：用 env 变量 npm_config_//registry.npmjs.org/:_authToken 传 token。
+        #       那个名字含冒号和斜杠，**不是合法的环境变量名**，GitHub Actions 静默忽略，
+        #       pnpm 于是匿名发布 → npm 要 OTP → ERR_PNPM_OTP_NON_INTERACTIVE。
         #
-        # 两处都写：
-        #   ~/.npmrc      —— npm 默认的用户级配置
-        #   ./.npmrc      —— 工作区级，优先级更高，能盖掉 setup-node 生成的那份
-        # setup-node 在设置了 registry-url 时会生成 ./.npmrc（_authToken 行留空），
-        # 只写 home 那份可能被它压过去，所以这里两个都覆盖成正确内容。
+        # 坑 2：改写 ~/.npmrc 和 ./.npmrc。但 setup-node 会设置
+        #       NPM_CONFIG_USERCONFIG=/home/runner/work/_temp/.npmrc，
+        #       npm/pnpm 只读那个文件，前两处写了也白写（日志里能看到这行 env）。
+        #
+        # 正解：**写到 NPM_CONFIG_USERCONFIG 指向的文件**。它没设时退回 ~/.npmrc。
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
             echo "::error::NPM_TOKEN 为空。请到仓库 Settings → Secrets and variables → Actions 配置它"
             exit 1
           fi
+          TARGET="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+          mkdir -p "$(dirname "$TARGET")"
           printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' \
-            "$NODE_AUTH_TOKEN" > ~/.npmrc
-          cp ~/.npmrc .npmrc
-          echo "已写入 ~/.npmrc 与 ./.npmrc"
-          echo "token 长度: ${#NODE_AUTH_TOKEN}"
+            "$NODE_AUTH_TOKEN" > "$TARGET"
+          echo "已写入 $TARGET"
+          # 确认写进去了，且 token 不是空串
+          if grep -q ':_authToken=.\\+' "$TARGET"; then
+            echo "认证行已就位（token 长度 ${#NODE_AUTH_TOKEN}）"
+          else
+            echo "::error::$TARGET 里没写入有效的 _authToken"
+            exit 1
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
