@@ -47,6 +47,41 @@ jobs:
         with:
           version: 11
 
+      - name: 写入 .npmrc 认证
+        # 这是发布能否成功的关键一步。
+        #
+        # 之前用 env 变量 npm_config_//registry.npmjs.org/:_authToken 传 token，
+        # 但那个名字里有冒号和斜杠——**不是合法的环境变量名**，GitHub Actions 直接忽略，
+        # pnpm 于是变成匿名发布，npm 要求 OTP，CI 里没法输入，报
+        # ERR_PNPM_OTP_NON_INTERACTIVE。
+        #
+        # 写进 .npmrc 就没这个问题：npm 和 pnpm 都认这个文件。
+        #
+        # 两处都写：
+        #   ~/.npmrc      —— npm 默认的用户级配置
+        #   ./.npmrc      —— 工作区级，优先级更高，能盖掉 setup-node 生成的那份
+        # setup-node 在设置了 registry-url 时会生成 ./.npmrc（_authToken 行留空），
+        # 只写 home 那份可能被它压过去，所以这里两个都覆盖成正确内容。
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::NPM_TOKEN 为空。请到仓库 Settings → Secrets and variables → Actions 配置它"
+            exit 1
+          fi
+          printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' \
+            "$NODE_AUTH_TOKEN" > ~/.npmrc
+          cp ~/.npmrc .npmrc
+          echo "已写入 ~/.npmrc 与 ./.npmrc"
+          echo "token 长度: ${#NODE_AUTH_TOKEN}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: 验证认证可用
+        # 尽早验证，别等发到一半才发现 token 是坏的。
+        # whoami 成功说明 token 有效且能通过认证。
+        run: |
+          npm whoami --registry=https://registry.npmjs.org
+          echo "认证正常"
+
       - name: 安装依赖
         # 三个包都没有外部运行时依赖，这里装的主要是 workspace 内的软链。
         # pnpm publish 靠这层软链识别 workspace:* 并替换成真实版本号，
@@ -90,21 +125,18 @@ jobs:
         run: pnpm publish --access public --no-git-checks --registry=https://registry.npmjs.org ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          npm_config_//registry.npmjs.org/:_authToken: ${{ secrets.NPM_TOKEN }}
 
       - name: 发布 dsh-diagram-plantuml
         working-directory: packages/plantuml
         run: pnpm publish --access public --no-git-checks --registry=https://registry.npmjs.org ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          npm_config_//registry.npmjs.org/:_authToken: ${{ secrets.NPM_TOKEN }}
 
       - name: 发布聚合包 dsh-diagrams
         working-directory: packages/bundle
         run: pnpm publish --access public --no-git-checks --registry=https://registry.npmjs.org ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          npm_config_//registry.npmjs.org/:_authToken: ${{ secrets.NPM_TOKEN }}
 
       - name: 校验 registry 上确实有这一版
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
