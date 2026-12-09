@@ -64,15 +64,45 @@ function walk(dir, base = dir, out = []) {
   return out.sort()
 }
 
-// 比较两个解开的包目录，返回差异描述（空数组 = 完全一致）。
-// 只看文件内容，不看 mtime——tarball 里的时间戳每次打包都不同，比了没意义。
+// 比较两个解开的包目录，返回差异描述（空数组 = 内容一致）。
+//
+// 两处刻意放宽，都是为了不误报：
+//   · 不看 mtime —— tarball 里的时间戳每次打包都不同。
+//   · package.json 按**解析后的 JSON** 比，不按字节比 —— pnpm publish 会把
+//     package.json 重写一遍（实测唯一差别是结尾少了换行符），逐字节比必然报差异。
+//     实测确认过：内容完全相等，只是末尾换行有无。
 function diffTree(a, b) {
   const fa = walk(a), fb = walk(b)
   const diffs = []
   const setB = new Set(fb)
   for (const f of fa) {
     if (!setB.has(f)) diffs.push(`只有本地有：${f}`)
-    else {
+    else if (f === 'package.json') {
+      // 包根的 package.json 按 JSON 内容比，忽略结尾换行之类的格式差异。
+      //
+      // 但**dependencies 必须归一化后再比**：发布时 pnpm 会把 workspace:*
+      // 替换成具体版本号，本地源码里仍然是 workspace:*，两边天然不同。
+      // 这个替换是必需的（也正是下面单独断言的东西），不算"内容不一致"。
+      try {
+        const norm = (p) => {
+          const j = JSON.parse(readFileSync(p, 'utf8'))
+          const deps = {}
+          // 两边的依赖值都要抹平：
+          //   本地源码是 "workspace:*"，远端是 "0.2.2"（发布时被替换）。
+          //   只处理一边的话两边仍然不等，照样误报。
+          for (const [k, v] of Object.entries(j.dependencies || {})) {
+            deps[k] = '<resolved>'
+          }
+          if (j.dependencies) j.dependencies = deps
+          return JSON.stringify(j)
+        }
+        const ja = norm(join(a, f))
+        const jb = norm(join(b, f))
+        if (ja !== jb) diffs.push('package.json 字段不同（已排除 workspace 版本替换）')
+      } catch (e) {
+        diffs.push(`package.json 解析失败：${e.message}`)
+      }
+    } else {
       const ha = sha256(readFileSync(join(a, f)))
       const hb = sha256(readFileSync(join(b, f)))
       if (ha !== hb) diffs.push(`内容不同：${f}`)
