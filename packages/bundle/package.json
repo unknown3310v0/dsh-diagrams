@@ -1,6 +1,6 @@
 {
   "name": "dsh-diagrams",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Aggregate bundle: installs both the Mermaid and PlantUML fence renderers for DSH at once, each individually toggleable. The two renderers can also be installed separately.",
   "type": "module",
   "license": "MIT",
@@ -11,6 +11,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "README.md",
     "lib/index.js",
     "cordis.patch.yml",
     "icon.svg"

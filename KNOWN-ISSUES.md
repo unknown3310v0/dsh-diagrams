@@ -74,8 +74,14 @@
 - 外壳 `lib/shell.js` **内联进两个包各一份**，两个 Host 半都注册
   `/nebula-ui/nebula-ui.js` 并注入 `<script>`，谁都不依赖谁。
 - `shell.js` 顶部有幂等守卫：`if (global.__nebulaUi && global.__nebulaUi.version >= 1) return`。
-  两份都被加载时只初始化一次，**不会覆盖**已有实例（覆盖会造成双 React 绑定）。
+  两份都被加载时只初始化一次，**不会覆盖**已有实例。
 - 两份拷贝必须逐字节一致，`scripts/check.mjs` 会比对，漏改直接变红。
+
+**为什么覆盖会坏事**：`window.__nebulaUi.create(h, React)` 每次都传入调用方的
+`h` 与 `React`，且**不缓存到模块作用域**——这是刻意的，为了让两个插件各自用页面里
+同一份 React。但如果后加载的那份外壳覆盖了 `window.__nebulaUi`，先加载的插件
+已经取过工厂，就会拿着另一份 React 绑定继续渲染，表现为 hooks 报错或按钮点了没反应。
+所以「幂等守卫」和「不缓存 React」这两条必须同时成立。
 
 **排查**：`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/nebula-ui/nebula-ui.js`
 应为 `200`；返回 404 说明两个包都没挂上。

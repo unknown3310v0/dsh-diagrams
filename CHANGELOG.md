@@ -1,5 +1,46 @@
 # 变更记录
 
+## 0.2.3
+
+### 插件列表里的名字改成与包名一致
+
+`cordis.patch.yml` 里的 `id` 之前是 `diagram-mermaid` / `diagram-plantuml`，
+而包名是 `dsh-diagram-mermaid` / `dsh-diagram-plantuml`。DSH 插件列表展示的是
+`id`（见 `dsh-app-boot` 的 `id: entry.id`），于是列表里显示的名字和用户装的包对不上，
+难以确认自己装的是哪个。
+
+现在 `id` 与包名完全相同：
+
+| 之前 | 现在 |
+|---|---|
+| `diagram-mermaid` | `dsh-diagram-mermaid` |
+| `diagram-plantuml` | `dsh-diagram-plantuml` |
+
+聚合包里的 id 与子包自身保持一致，所以**同时装聚合包和子包不会重复挂载**。
+
+> 已装过旧版的人：`id` 变了，旧条目会留在 `cordis.patch.yml` 里成为孤儿行。
+> 升级后建议检查一下，把旧的 `diagram-mermaid` / `diagram-plantuml` 行删掉。
+
+### 正式的用户文档
+
+三个包各补了一份面向使用者的 README（npm 页面会直接显示它）：
+
+- 根 `README.md` 重写 —— 原来的内容全是给维护者看的（shell.js 内联、幂等挂载、
+  React 实例），使用者看不懂。现在从"装完能做什么"讲起。
+  技术细节移到 `KNOWN-ISSUES.md` 第 6 条。
+- `packages/mermaid/README.md` —— 强调纯浏览器、零配置、图不出本机
+- `packages/plantuml/README.md` —— 讲清默认走公网的隐私提示、自建服务配置
+- `packages/bundle/README.md` —— 讲清聚合包与单个包的关系、怎么只要一个
+
+修掉了旧 README 里的一处错误：写的是 `dsh-diagrams-mermaid`，实际包名是
+`dsh-diagram-mermaid`（单数）。
+
+### 工程
+
+- `scripts/pack-all.mjs`：本机 pnpm 不可用（corepack 缓存损坏、离线等）时
+  **跳过** workspace 替换验证并提示，不再判失败——那是环境问题不是包的错。
+  CI 里 pnpm 一定可用，会真正执行这项检查。
+
 ## 0.2.2
 
 ### PlantUML 插件开箱即用：不再需要自己配渲染服务

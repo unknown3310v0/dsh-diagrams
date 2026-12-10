@@ -15,7 +15,7 @@
 # 加载顺序：mermaid 行必须在前。两个包现在都能各自注入共享外壳（幂等），
 # 顺序不再是硬依赖，但保持 mermaid 优先可让外壳更早到位，卡片不会闪一下源码态。
 - insert:
-    - id: diagram-mermaid
+    - id: dsh-diagram-mermaid
       name: 'dsh-diagram-mermaid'
-    - id: diagram-plantuml
+    - id: dsh-diagram-plantuml
       name: 'dsh-diagram-plantuml'

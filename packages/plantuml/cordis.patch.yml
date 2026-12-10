@@ -1,6 +1,6 @@
 # 插入 PlantUML 渲染插件。name 必须是裸包名，浏览器半侧才会挂上。
 - insert:
-    - id: diagram-plantuml
+    - id: dsh-diagram-plantuml
       name: 'dsh-diagram-plantuml'
       config:
         # 渲染服务地址。只填 host:port 即可，路径固定为 /uml_to_image。

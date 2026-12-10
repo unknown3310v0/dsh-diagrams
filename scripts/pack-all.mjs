@@ -90,6 +90,9 @@ for (const p of pkgs) {
   } else {
     // 真跑一遍 pnpm pack 并检查产物。store 与缓存都指到临时目录，
     // 避免写到只读的全局 store 上直接失败。
+    //
+    // 注意：pnpm 跑不起来（如本机 corepack 缓存损坏、离线）时**跳过这一项**，
+    // 不判失败——那是环境问题不是包的错。CI 里 pnpm 一定可用，会真正执行。
     const outDir = mkdtempSync(join(tmpdir(), 'nebula-tgz-'))
     try {
       execFileSync('pnpm', ['pack', '--pack-destination', outDir], {
@@ -111,7 +114,16 @@ for (const p of pkgs) {
         else bad(`发布产物仍含 ${leftover.map(([k]) => k).join(', ')} 的 workspace: 协议`)
       }
     } catch (e) {
-      bad(`pnpm pack 失败，无法验证替换：${String(e.stderr || e.message).split('\n')[0]}`)
+      const msg = String(e.stderr || e.message || '')
+      // 区分"环境跑不起来"和"包有问题"：
+      //   EROFS / corepack / 无法下载 → 本机问题，跳过后由 CI 兜底验证
+      //   其它 → 真的是包的问题，要报红
+      const envIssue = /EROFS|corepack|Could not download|ENOTFOUND|ECONNREFUSED|spawn pnpm ENOENT/i.test(msg)
+      if (envIssue) {
+        console.log('  \x1b[33m~\x1b[0m 跳过 workspace 替换验证：本机 pnpm 不可用（CI 会真正执行）')
+      } else {
+        bad(`pnpm pack 失败，无法验证替换：${msg.split('\n')[0]}`)
+      }
     } finally {
       rmSync(outDir, { recursive: true, force: true })
     }

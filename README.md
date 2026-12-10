@@ -1,130 +1,157 @@
 # dsh-diagrams
 
-DSH 的图表 fence 渲染插件：Mermaid 与 PlantUML 代码块渲染成可缩放图形。
+在 DSH 对话里直接渲染 **Mermaid** 和 **PlantUML** 图表 —— 代码块变成可缩放、可下载的图，而不是一堆文本。
 
-> **接手本仓库？先读 [AGENT-HANDOFF.md](AGENT-HANDOFF.md)** —— 当前待办、上一轮结论、硬约束都在里面。
+写完 ` ```mermaid ` 代码块发出去，图就出来了。点一下能放大、缩放、拖动，也能切回源码看。
 
-## 三种装法
+```mermaid
+flowchart LR
+    A[🌊 Mermaid] --> C{可缩放图形}
+    B[☕ PlantUML] --> C
+    C --> D[放大 / 下载 / 复制]
+```
 
-| 装什么 | 得到什么 |
-|---|---|
-| `dsh-diagrams` | **聚合包**：Mermaid + PlantUML 都可用，两个可各自启用/禁用 |
-| `dsh-diagrams-mermaid` | 只要 Mermaid |
-| `dsh-diagrams-plantuml` | 只要 PlantUML |
+---
 
-装聚合包后想只留一个，在用户层把另一个设为 `disabled: true` 即可，不必卸载重装。
+## 安装
 
-| 包 | 作用 | 依赖后端 | 浏览器半 |
-|---|---|---|---|
-| `packages/bundle` | 聚合包，**只有 patch**，不含功能代码 | — | 无 |
-| `packages/mermaid` | ```mermaid 代码块 → 可缩放 SVG | 否，纯浏览器 | `lib/client.js` + `lib/shell.js` |
-| `packages/plantuml` | ```plantuml / ```puml 代码块 → 可缩放 PNG | 是，走 Host 代理 | `lib/client.js` + `lib/shell.js` |
-
-## 共享外壳是内联的两份拷贝
-
-工具栏、放大视图、源码兜底这些"怎么显示"的部分在 `lib/shell.js`，**两个功能包里各存一份完全相同的拷贝**。
-
-早先它是独立包 `dsh-nebula-ui`，问题有两个：用户会看到一个自己不该装的包；更糟的是外壳只由 mermaid 注入，**只装 plantuml 的人完全拿不到外壳**。现在两个包各自带、各自注入、互不依赖。
-
-代价是改一处要同步改两处。`scripts/check.mjs` 会**逐字节比对**两份文件，并检查幂等挂载保护，所以漏改会直接让自检变红。
-
-## 挂载是幂等的
-
-两个包都会注册 `/nebula-ui/nebula-ui.js` 并往 `<head>` 注入脚本。因此：
-
-- `shell.js` 顶部有守卫：`if (global.__nebulaUi && global.__nebulaUi.version >= 1) return`
-- 两份都被加载时只初始化一次，**不会覆盖**已有实例
-
-覆盖会导致已经取过工厂的组件拿到另一份 React 绑定，表现为 hooks 报错或按钮点了没反应。
-
-### 地址前缀：不要用 `/api`
-
-宿主把整个 `/api` 注册成 RPC 前缀路由，未携带客户端凭证的请求会被先截走并回
-`401 unauthorized`，插件在同前缀下注册也抢不到。所以引擎与渲染代理一律走自己的前缀：
-`/nebula-mermaid/*`、`/nebula-plantuml/*`。
-
-引擎路由在找不到引擎文件时**照常注册**并回 `503 + reason: vendor-missing`，
-让「没装好」和「路由不存在」在浏览器侧可区分。
-
-引擎来源按顺序尝试：`mermaid` 官方 UMD（`dist/mermaid.min.js`）→ `dsh-mermaid` 的
-`mermaid-runtime.js`（ESM，Host 侧改写成挂 `window.mermaid` 后再吐出）。
-形态不匹配时宁可回 503，也不吐半个坏脚本。
-
-## 一个 React 实例
-
-`window.__nebulaUi.create(h, React)` 每次调用都传入调用方自己的 `h` 与 `React`，**不缓存到模块作用域**。这样两个插件各自用页面里的同一份 React，不会出现双 React 导致的 hooks 报错。
-
-外壳内联成两份拷贝后，这一条更关键：如果两份 shell 都覆盖 `window.__nebulaUi`，先加载的插件已经取过工厂，后加载的换掉实例就会让前者拿到另一份 React 绑定。所以挂载必须幂等（见上），`check.mjs` 会守着这个前提。
-
-## 快速开始
+三种装法，按需选一个：
 
 ```sh
-node scripts/check.mjs        # 静态自检：语法、package.json 自洽、契约、硬约束
-node test/host.mjs            # Host 半行为：503 降级、405 头、地址归一、注入幂等、413、/api 前缀
-node scripts/pack-all.mjs     # 打包预演：npm pack 出来的东西装上能跑吗
-node test/parity.mjs          # 仅重构期用：与旧版逐节点比对（基线已移除，现在会跳过）
-npm run dev                   # 以上全部 + 监视，改文件即重跑
+# ① 两个都要（推荐）
+dsh plugin --profile web add dsh-diagrams
+
+# ② 只要 Mermaid
+dsh plugin --profile web add dsh-diagram-mermaid
+
+# ③ 只要 PlantUML
+dsh plugin --profile web add dsh-diagram-plantuml
 ```
+
+装完重启 `dsh web`。
+
+| npm 包 | 说明 |
+|---|---|
+| [`dsh-diagrams`](https://www.npmjs.com/package/dsh-diagrams) | 聚合包，一次装齐两个 |
+| [`dsh-diagram-mermaid`](https://www.npmjs.com/package/dsh-diagram-mermaid) | 只要 Mermaid |
+| [`dsh-diagram-plantuml`](https://www.npmjs.com/package/dsh-diagram-plantuml) | 只要 PlantUML |
+
+> 装了聚合包但只想用一个？在插件设置里把另一个禁用即可，不用卸载重装。
+
+---
+
+## 能做什么
+
+| 功能 | 说明 |
+|---|---|
+| **自动渲染** | 对话里的 `mermaid` / `plantuml` / `puml` 代码块自动变成图 |
+| **放大查看** | 小图看不清时点开放大，滚轮缩放、拖拽平移、Esc 关闭 |
+| **源码切换** | 一键在「图」和「源码」之间切换，方便对照修改 |
+| **复制源码** | 一键复制，方便拿去别处用 |
+| **下载** | PlantUML 可下载 PNG |
+| **失败不白屏** | 渲染失败时显示具体原因并保留源码，不会给你一个转不完的圈 |
+| **流式安全** | AI 正在输出源码时不抢渲染，输完才画，不会闪烁报错 |
+
+支持的语言：
+- ` ```mermaid ` —— 任意 Mermaid 图表（流程图、时序图、类图、状态图、甘特图…）
+- ` ```plantuml ` / ` ```puml ` —— 任意 PlantUML 图表
+
+---
 
 ## 配置
 
-**Mermaid 不需要任何配置**，纯浏览器渲染。
+### Mermaid：不需要配置
 
-**PlantUML 默认开箱即用**：不设置任何环境变量时，插件会自动使用公网服务
-`https://www.plantuml.com/plantuml`。
+纯浏览器渲染，装完即用，图不会离开你的机器。
 
-> ⚠️ 这意味着**图源码会发送到公网**。图里如果有业务信息、内部架构、客户数据，
-> 请改用自建服务。启动日志会明确提示当前用的是哪一种。
+### PlantUML：默认就能用
 
-### 改用自建服务
+**不做任何配置也能画图** —— 插件默认使用公网服务 `https://www.plantuml.com/plantuml`。
+
+> ⚠️ **这意味着图源码会发送到 plantuml.com。**
+> 画公开的示例图没问题；如果图里有业务架构、客户信息、内部系统细节，
+> 请按下面「改用自建服务」配置，让源码不出你的网络。
+
+#### 改用自建服务
 
 ```sh
-unset NODE_USE_ENV_PROXY                       # 不 unset，内网地址会被交给 http_proxy
-export NEBULA_PLANTUML_URL="http://10.57.230.74:40310"
+unset NODE_USE_ENV_PROXY                 # 内网地址务必先 unset，否则会被交给 http_proxy
+export NEBULA_PLANTUML_URL="http://你的服务地址:端口"
 dsh web
 ```
 
-地址只填 `host:port` 即可，路径会自动补成 `/uml_to_image`；也可以写完整 URL。
-
-### 插件会自动识别两种后端，你不需要配置协议
-
-| 你填的地址 | 判定 | 实际行为 |
-|---|---|---|
-| 不填 | official | 用公网 `plantuml.com` |
-| `https://www.plantuml.com/plantuml` | official | 走官方 `GET /png/<6bit>` 协议 |
-| `http://10.57.230.74:40310` | custom | 走 `POST /uml_to_image` + JSON |
-| `http://host:8080/uml_to_image` | custom | 同上 |
-| `http://127.0.0.1:8080/plantuml` | official | 官方 jetty 镜像 |
-
-判定顺序：路径含 `uml_to_image` → custom；路径以 `/plantuml` 结尾 → official；
-非默认端口 → custom；其余 → official。
-
-### 启动日志会告诉你走了哪条路
+重启后启动日志会告诉你走的是哪个后端：
 
 ```
-[dsh-diagram-plantuml] 渲染代理已就绪：/nebula-plantuml/render → http://10.57.230.74:40310/uml_to_image（协议 custom，超时 20000ms）
+[dsh-diagram-plantuml] 渲染代理已就绪：/nebula-plantuml/render → http://10.x.x.x:40310/uml_to_image（协议 custom，超时 20000ms）
 ```
 
-用公网服务时会多打一行警告，提醒图源码的去向。
+#### 自己起一个 PlantUML 服务
 
-### 自建一个 PlantUML 服务
-
-官方有 Docker 镜像，它用的是与公网站相同的官方协议（`GET /png/<encoded>`）：
+有 Docker 的话一条命令：
 
 ```sh
 docker run -d -p 8080:8080 plantuml/plantuml-server:jetty
 export NEBULA_PLANTUML_URL="http://127.0.0.1:8080/plantuml"
 ```
 
-**末尾的 `/plantuml` 不能省**——插件靠路径判定协议：路径以 `/plantuml` 结尾走官方协议，
-只有端口没有路径则按自建服务（`uml_to_image` + JSON）处理，对官方镜像会请求错接口。
+末尾的 `/plantuml` 不要省 —— 插件靠路径判断该用哪种协议。
 
-> 这条组合（本地 jetty + `/plantuml` 路径）**尚未实测**，验证需要本机有 Docker。
+#### 地址怎么填（插件会自动识别，不用配协议）
 
-## 文档
+| 你填的地址 | 走哪种协议 |
+|---|---|
+| 不填 | 公网 `plantuml.com` |
+| `http://host:8080/uml_to_image` | 自建服务（POST + JSON） |
+| `http://127.0.0.1:8080/plantuml` | 官方协议（GET `/png/<encoded>`） |
 
-- [DEV.md](DEV.md) —— 热更、验收清单、发版流程
-- [KNOWN-ISSUES.md](KNOWN-ISSUES.md) —— 踩过的坑与规避方式
+---
+
+## 常见问题
+
+**图没出来，显示「渲染失败，已显示源码」？**
+
+原因会直接写在红字里，按提示处理。PlantUML 最常见的是没配渲染服务或服务连不上。
+自建服务在内网时，记得 `unset NODE_USE_ENV_PROXY`（curl 认 `no_proxy` 里的 `10.*.*.*`
+这种 glob，Node 不认，内网请求会被错误地交给 `http_proxy`）。
+
+**只装了 PlantUML，界面功能正常吗？**
+
+正常。两个包各自带完整的界面组件，不依赖对方。这是 0.2.1 修掉的问题——早先只装
+PlantUML 会连界面都没有。
+
+**图太大了显示不全？**
+
+卡片内会滚动；点「放大」能看到完整图。
+
+**中文变方块？**
+
+PlantUML 服务端需要中文字体。插件会自动注入 `Microsoft YaHei` 等字体配置，
+但服务端本身没有中文字体的话仍会丢字，需要给渲染服务装字体。
+
+---
+
+## 开发
+
+```sh
+pnpm install
+
+node scripts/check.mjs       # 静态自检
+node test/host.mjs           # Host 半行为
+node scripts/pack-all.mjs    # 打包预演
+npm run dev                  # 以上全部 + 监视
+```
+
+发布：打 tag 自动发到 npm。
+
+```sh
+git tag v0.2.3
+git push origin v0.2.3
+```
+
+详见 [DEV.md](DEV.md)。
+
+---
 
 ## License
 
