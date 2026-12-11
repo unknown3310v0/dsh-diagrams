@@ -1,5 +1,39 @@
 # 变更记录
 
+## 0.2.4
+
+### 修复：装聚合包时 PlantUML 子插件报 `duplicate exact route`
+
+**症状**：装了 `dsh-diagrams`（聚合包）之后，PlantUML 子插件状态是「异常」：
+
+```
+原因: webserver: duplicate exact route "/nebula-ui/nebula-ui.js"
+```
+
+**原因**：从 0.2.1 起，外壳改成「两个包各自内联、各自注入」，于是 mermaid 和
+plantuml 都会注册 `/nebula-ui/nebula-ui.js`。而宿主对相同 `(kind, path)` 的
+exact 路由**直接抛错**而不是覆盖：
+
+```js
+// dsh-host-webserver/lib/index.js:377
+if (table.has(route.path)) throw new Error(`webserver: duplicate ${route.kind} route "${route.path}"`);
+```
+
+单独装某一个包时不会触发，只有**同时装两个**（也就是装聚合包）才会——所以在
+分开发布的测试里没被发现。
+
+**修法**：两个包的 Host 半都改用 `registerSharedRoute()`，
+撞到「重复路由」时**静默跳过**（两份 `shell.js` 内容相同，谁提供都一样），
+只吞这一种错误，其它错误照常抛出。
+
+**测试**：`test/host.mjs` 的 webServer 桩原先是个纯数组，不会拒绝重复注册，
+这正是这个 bug 能溜过去的原因。现在桩会像真实宿主一样对重复 exact 路由抛错，
+并新增用例 8，两种激活顺序都覆盖。
+
+### 升级提示
+
+升级到 0.2.4 后重启 `dsh web` 即恢复，无需重装。
+
 ## 0.2.3
 
 ### 插件列表里的名字改成与包名一致

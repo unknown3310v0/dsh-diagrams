@@ -1,6 +1,6 @@
 {
   "name": "dsh-diagrams",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Aggregate bundle: installs both the Mermaid and PlantUML fence renderers for DSH at once, each individually toggleable. The two renderers can also be installed separately.",
   "type": "module",
   "license": "MIT",

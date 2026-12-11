@@ -180,3 +180,34 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/api/dsh-diagrams/ve
 - 发布必须用 `pnpm publish`，且根目录要有 `pnpm-workspace.yaml`（删了就不替换）。
 - 想确认替换结果，用 `pnpm pack` 后解开 tarball 读 `package/package.json`，`npm pack` 不行。
 - `scripts/pack-all.mjs` 因此只校验 `pnpm-workspace.yaml` 是否存在，不校验产物内容。
+
+---
+
+## 15. 两个插件注册同一条 exact 路由会直接抛错
+
+**症状**：装聚合包 `dsh-diagrams` 后，PlantUML 子插件状态「异常」：
+
+```
+原因: webserver: duplicate exact route "/nebula-ui/nebula-ui.js"
+```
+
+单独装 mermaid 或单独装 plantuml 都正常，**只有两个一起装才炸**。
+
+**原因**：宿主对相同 `(kind, path)` 的 exact 路由**抛错**而不是覆盖：
+
+```js
+// dsh-host-webserver/lib/index.js:377
+if (table.has(route.path)) throw new Error(`webserver: duplicate ${route.kind} route "${route.path}"`);
+```
+
+而 0.2.1 起外壳改成"两个包各自内联、各自注入"，两边都要注册 `/nebula-ui/nebula-ui.js`，
+后激活的那个就挂掉。
+
+**规避**：
+- 共享路由一律走 `registerSharedRoute()`（两个包的 `lib/index.js` 里各有一份），
+  它只吞 `duplicate ... route` 这一种错误，其它照常抛。
+- **测试桩必须模拟这个行为**。`test/host.mjs` 的 `makeWebServer` 早先用纯数组，
+  重复注册照样成功——正是这个原因让该 bug 溜过了所有测试。现在桩会像真实宿主一样抛错，
+  并由用例 8 覆盖两种激活顺序。
+- 通用原则：**桩比被测代码宽容，测试就是假的**。宿主有什么限制（路由重复、路径冲突），
+  桩里都要还原。

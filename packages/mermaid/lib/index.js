@@ -92,6 +92,28 @@ function asClassicScript(text) {
   return head + '\n;(typeof window!=="undefined"?window:globalThis).mermaid=' + def + ';\n'
 }
 
+// 注册"多个插件可能都要用"的共享路由。
+//
+// 宿主对相同 (kind, path) 的 exact 路由直接抛错，而不是覆盖。两个图表包都要
+// 提供 /nebula-ui/nebula-ui.js，装聚合包时必然撞车——这条辅助函数把
+// "已存在就跳过"变成正常路径，而不是让第二个插件挂掉。
+//
+// 返回 disposer；若路径已被占用则返回 null（调用方据此决定是否注册 effect）。
+function registerSharedRoute(ctx, path, handler) {
+  try {
+    return ctx.webServer.register({ kind: 'exact', path, handler })
+  } catch (error) {
+    // 只吞"重复路由"这一种，其它错误照常抛——别把真问题藏起来。
+    if (/duplicate\s+\w*\s*route/i.test(String(error && error.message))) {
+      console.log(
+        '[dsh-diagram-mermaid] ' + path + ' 已由其它图表插件提供，跳过重复注册（内容相同）',
+      )
+      return null
+    }
+    throw error
+  }
+}
+
 export function apply(ctx) {
   const source = loadUiSource()
 
@@ -106,27 +128,32 @@ export function apply(ctx) {
   }
 
   if (source) {
-    const dispose = ctx.webServer.register({
-      kind: 'exact',
-      path: SCRIPT_PATH,
-      handler: (req, res) => {
-        // 只要 GET/HEAD：同源静态资源，避免被当作可写端点探测。
-        if (req.method !== 'GET' && req.method !== 'HEAD') {
-          res.writeHead(405, { Allow: 'GET, HEAD' })
-          res.end()
-          return
-        }
-        res.writeHead(200, {
-          'Content-Type': 'application/javascript; charset=utf-8',
-          'Content-Length': Buffer.byteLength(source),
-          // 外壳随插件版本变，用短缓存即可：刷新页面能拿到新版，不必强刷。
-          'Cache-Control': 'no-cache',
-        })
-        res.end(source)
-      },
+    // 路由必须容忍"已被另一个图表插件注册过"。
+    //
+    // 宿主对相同 (kind, path) 的 exact 路由**直接抛错**
+    // （dsh-host-webserver: `webserver: duplicate exact route`），
+    // 而不是让后者覆盖前者。两个图表包各自注册同一个外壳路径，
+    // 装聚合包时两个都会 activate，第二个就会炸。
+    //
+    // 正确语义：先注册的赢，后到的静默跳过——反正两份 shell.js 内容相同，
+    // 谁提供都一样。
+    const dispose = registerSharedRoute(ctx, SCRIPT_PATH, (req, res) => {
+      // 只要 GET/HEAD：同源静态资源，避免被当作可写端点探测。
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' })
+        res.end()
+        return
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': Buffer.byteLength(source),
+        // 外壳随插件版本变，用短缓存即可：刷新页面能拿到新版，不必强刷。
+        'Cache-Control': 'no-cache',
+      })
+      res.end(source)
     })
 
-    ctx.effect(() => dispose)
+    if (dispose) ctx.effect(() => dispose)
   }
 
   // 引擎路由：无论找不找得到都注册，理由同 KNOWN-ISSUES 第 3 条——

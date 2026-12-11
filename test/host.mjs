@@ -19,10 +19,28 @@ function eq(actual, expected, label) {
 function makeWebServer() {
   const routes = []
   const taps = []
+  // 必须模拟真实宿主：相同 (kind, path) 的 exact 路由**抛错**，而不是静默接受。
+  // dsh-host-webserver 就是这么做的（`webserver: duplicate ${kind} route "${path}"`）。
+  // 早先这里用纯数组当桩，导致"两个图表插件注册同一路径"的 bug 完全测不出来——
+  // 那正是装上聚合包后 plantuml 报 duplicate route 的原因。
+  const exactPaths = new Set()
   return {
     routes,
     taps,
-    register(route) { routes.push(route); return () => {} },
+    register(route) {
+      if (route.kind === 'exact') {
+        if (exactPaths.has(route.path)) {
+          throw new Error(`webserver: duplicate ${route.kind} route "${route.path}"`)
+        }
+        exactPaths.add(route.path)
+      }
+      routes.push(route)
+      return () => {
+        exactPaths.delete(route.path)
+        const i = routes.indexOf(route)
+        if (i >= 0) routes.splice(i, 1)
+      }
+    },
     tapIndex(fn) { taps.push(fn); return () => {} },
     getOrigin() { return 'http://127.0.0.1:3080' },
   }
@@ -253,6 +271,43 @@ console.log('\n[用例 7] 请求体超限：必须回 413 且不掐断连接')
   if (typeof payload.message === 'string' && payload.message.includes('过大')) ok('超限文案说明原因')
   else bad('超限文案不可读：' + JSON.stringify(payload.message))
   delete process.env.NEBULA_PLANTUML_URL
+}
+
+console.log('\n[用例 8] 两个图表插件同时激活：共享外壳路由不得抛重复错误')
+{
+  // 装聚合包 dsh-diagrams 时，mermaid 与 plantuml 两个包都会 activate，
+  // 而它们都要注册 /nebula-ui/nebula-ui.js。宿主对重复 exact 路由直接抛错，
+  // 后激活的那个插件就会挂掉（真实报错：webserver: duplicate exact route）。
+  // 这条守的就是"后到的静默跳过"。
+  const mermaid = await import(join(root, 'packages/mermaid/lib/index.js'))
+  const plantuml = await import(join(root, 'packages/plantuml/lib/index.js'))
+  delete process.env.NEBULA_PLANTUML_URL
+
+  for (const [first, second, label] of [
+    [mermaid, plantuml, 'mermaid 先'],
+    [plantuml, mermaid, 'plantuml 先'],
+  ]) {
+    const ws = makeWebServer()
+    const ctx = makeCtx(ws)
+    let threw = null
+    try {
+      first.apply(ctx, {})
+      second.apply(ctx, {})
+    } catch (e) {
+      threw = e
+    }
+    if (!threw) ok(`${label}：两个插件同时激活不抛错`)
+    else bad(`${label}：第二个插件激活时抛错 ${threw.message}`)
+
+    const shell = ws.routes.filter((r) => r.path === '/nebula-ui/nebula-ui.js')
+    eq(shell.length, 1, `${label}：外壳路由只有一条`)
+
+    // 两条 tap 都要在，且作用到同一份 HTML 上只产生一个 script 标签
+    let html = '<html><head></head><body></body></html>'
+    for (const t of ws.taps) html = t(html)
+    const n = (html.match(/nebula-ui\.js/g) || []).length
+    eq(n, 1, `${label}：HTML 里 script 标签数`)
+  }
 }
 
 console.log(failures === 0 ? '\n\x1b[32mHost 半行为全部符合预期\x1b[0m\n' : `\n\x1b[31m${failures} 项失败\x1b[0m\n`)

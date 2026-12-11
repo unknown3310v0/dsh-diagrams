@@ -230,6 +230,28 @@ function normalizeConfig(config) {
   return out
 }
 
+// 注册"多个插件可能都要用"的共享路由。
+//
+// 宿主对相同 (kind, path) 的 exact 路由直接抛错，而不是覆盖。两个图表包都要
+// 提供 /nebula-ui/nebula-ui.js，装聚合包时必然撞车——这条辅助函数把
+// "已存在就跳过"变成正常路径，而不是让第二个插件挂掉。
+//
+// 返回 disposer；若路径已被占用则返回 null（调用方据此决定是否注册 effect）。
+function registerSharedRoute(ctx, path, handler) {
+  try {
+    return ctx.webServer.register({ kind: 'exact', path, handler })
+  } catch (error) {
+    // 只吞"重复路由"这一种，其它错误照常抛——别把真问题藏起来。
+    if (/duplicate\s+\w*\s*route/i.test(String(error && error.message))) {
+      console.log(
+        '[dsh-diagram-plantuml] ' + path + ' 已由其它图表插件提供，跳过重复注册（内容相同）',
+      )
+      return null
+    }
+    throw error
+  }
+}
+
 export function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
   const endpoint = resolveEndpoint(config)
@@ -346,24 +368,23 @@ export function apply(ctx, rawConfig) {
       '[dsh-diagram-plantuml] 找不到共享渲染外壳 lib/shell.js，图表将回退到源码显示。',
     )
   } else {
-    const disposeUi = ctx.webServer.register({
-      kind: 'exact',
-      path: SCRIPT_PATH,
-      handler: (req, res) => {
-        if (req.method !== 'GET' && req.method !== 'HEAD') {
-          res.writeHead(405, { Allow: 'GET, HEAD' })
-          res.end()
-          return
-        }
-        res.writeHead(200, {
-          'Content-Type': 'application/javascript; charset=utf-8',
-          'Content-Length': Buffer.byteLength(uiSource),
-          'Cache-Control': 'no-cache',
-        })
-        res.end(uiSource)
-      },
+    // 容忍"已被另一个图表插件注册过"——宿主对重复 exact 路由直接抛错
+    // （webserver: duplicate exact route），装聚合包时两个包都会 activate，
+    // 后到的那个会炸。先注册的赢，后到的静默跳过即可（两份内容相同）。
+    const disposeUi = registerSharedRoute(ctx, SCRIPT_PATH, (req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' })
+        res.end()
+        return
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': Buffer.byteLength(uiSource),
+        'Cache-Control': 'no-cache',
+      })
+      res.end(uiSource)
     })
-    ctx.effect(() => disposeUi)
+    if (disposeUi) ctx.effect(() => disposeUi)
 
     if (typeof ctx.webServer.tapIndex === 'function') {
       const disposeTap = ctx.webServer.tapIndex((html) => {
