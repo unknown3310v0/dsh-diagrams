@@ -1,0 +1,7 @@
+url: https://github.com/unknown3310v0/dsh-diagrams
+name: unknown3310v0/dsh-diagrams
+category: ui
+description:
+  en: Render Mermaid and PlantUML code fences in DSH chat as zoomable, downloadable diagrams.
+  zh: 在 DSH 对话里把 Mermaid 和 PlantUML 代码块渲染成可缩放、可下载的图。
+icon: https://raw.githubusercontent.com/unknown3310v0/dsh-diagrams/main/assets/icon-180.png
