@@ -1,7 +1,7 @@
 {
   "name": "dsh-diagram-workspace",
   "private": true,
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "PlantUML and Mermaid fence renderers for DSH, sharing one browser UI shell.",
   "type": "module",
   "license": "MIT",

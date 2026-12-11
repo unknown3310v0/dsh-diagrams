@@ -86,6 +86,25 @@
     var useState = React.useState
     var useRef = React.useRef
 
+    // 把放大视图挂到 document.body 上。
+    //
+    // 为什么不能就地渲染：覆盖层用的是 position: fixed + inset: 0，
+    // 但**只要有任何一个祖先元素带 transform / filter / perspective / contain /
+    // will-change，fixed 就会相对那个祖先定位，而不是视口**——表现就是
+    // "弹窗只有卡片那么大"或"位置错乱"，不再全屏。
+    // DSH 的会话消息列表为了做滚动与进入动画，很可能带这类属性，
+    // 我们不能假设宿主的 DOM 一定是干净的。
+    //
+    // Portal 到 body 之后，覆盖层上方只剩 <body>，fixed 一定相对视口。
+    // createPortal 不在时（极老版本 React）退回就地渲染，至少不会白屏。
+    function Portal(props) {
+      var createPortal = React.createPortal
+      if (typeof createPortal !== 'function' || typeof document === 'undefined') {
+        return props.children
+      }
+      return createPortal(props.children, document.body)
+    }
+
     function mono(extra) {
       var style = { fontFamily: TOKENS.MONO, fontSize: 12, lineHeight: 1.5, color: TOKENS.LABEL_COLOR }
       if (extra) for (var k in extra) style[k] = extra[k]
@@ -354,12 +373,12 @@
         bar,
         body,
         open
-          ? h(Lightbox, {
+          ? h(Portal, null, h(Lightbox, {
               lang: props.lang, code: props.code,
               figure: props.figure, download: props.download,
               measureRef: measureRef,
               onClose: function () { setOpen(false) },
-            })
+            }))
           : null,
       )
     }

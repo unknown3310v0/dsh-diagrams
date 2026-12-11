@@ -1,6 +1,6 @@
 {
   "name": "dsh-diagram-plantuml",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Render PlantUML code fences in DSH chat as zoomable diagrams, proxied through the Host so the browser never sees the backend address. Bundles its own copy of the shared UI shell.",
   "type": "module",
   "license": "MIT",

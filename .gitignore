@@ -17,3 +17,7 @@ node_modules/
 
 # 含发布密钥的本地 npm 配置，绝不入库
 .npmrc
+
+# 文档截图的生成中间物（vendor 引擎、npm 缓存、Chrome profile），不入库。
+# 截图本身在 docs/img/，用 scripts/make-shots.mjs 重新生成。
+.shots/

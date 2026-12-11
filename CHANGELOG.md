@@ -1,5 +1,26 @@
 # 变更记录
 
+## 0.2.5
+
+### 修复：点「放大」后覆盖层不是全屏
+
+**症状**：点击放大后，遮罩层只有卡片那么大、或位置错乱，而不是铺满整个窗口。
+
+**原因**：覆盖层用的是 `position: fixed; inset: 0`，看上去就该是全屏。
+但 **CSS 规范里，只要祖先元素带 `transform` / `filter` / `perspective` /
+`contain` / `will-change`，`fixed` 就不再相对视口定位，而是相对那个祖先**。
+DSH 的消息列表为了滚动与进入动画很可能带这类属性，我们不能假设宿主 DOM 是干净的。
+
+组件原先就地渲染在卡片内部的 `<div>` 里，所以被祖先生效的包含块困住了。
+
+**修法**：用 `React.createPortal` 把覆盖层挂到 `document.body`。
+挂上去之后上面只剩 `<body>`，`fixed` 必然相对视口。
+`createPortal` 不可用时（极老 React 或 SSR）退回就地渲染，不会白屏。
+
+### 升级提示
+
+升级后重启 `dsh web` 生效。
+
 ## 0.2.4
 
 ### 修复：装聚合包时 PlantUML 子插件报 `duplicate exact route`

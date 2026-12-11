@@ -211,3 +211,22 @@ if (table.has(route.path)) throw new Error(`webserver: duplicate ${route.kind} r
   并由用例 8 覆盖两种激活顺序。
 - 通用原则：**桩比被测代码宽容，测试就是假的**。宿主有什么限制（路由重复、路径冲突），
   桩里都要还原。
+
+---
+
+## 16. `position: fixed` 不全屏——祖先带 transform 就会失效
+
+**症状**：放大覆盖层只有卡片那么大，或跑到别的位置，而不是铺满窗口。
+样式明明写着 `position: fixed; inset: 0; z-index: 9999`。
+
+**原因**：CSS 规范——祖先元素带 `transform` / `filter` / `perspective` /
+`contain` / `will-change` 时，会为后代替**新的包含块**，`fixed` 于是相对那个祖先
+定位而不是视口。宿主（DSH 消息列表）为了滚动和进入动画很可能带这些属性。
+
+**规避**：
+- 覆盖层用 `React.createPortal(children, document.body)` 挂到 body，
+  上面只剩 `<body>`，`fixed` 必然相对视口。
+- 别把 `fixed` 覆盖层就地渲染在业务组件内部——只要宿主换了带动画的容器，
+  它就会静默失效，而这在本地开发环境往往复现不出来。
+- 排查这类问题：看 DOM 树里覆盖层的**祖先链**有没有 transform，
+  而不是反复调 `z-index`（z-index 只管遮挡，不管定位基准）。
