@@ -152,13 +152,18 @@ for (const dir of dirs) {
   if (meta['dist-tags']?.latest === version) ok('dist-tags.latest 指向本版')
   else console.log(`    \x1b[33m!\\x1b[0m dist-tags.latest 仍是 ${meta['dist-tags']?.latest}`)
 
-  // 2) 本地打包，下载远端 tarball，比对 sha256
+  // 2) 本地打包，下载远端 tarball，比对内容
   const work = mkdtempSync(join(tmpdir(), 'nebula-verify-'))
   try {
+    // 缓存目录必须**先建好**：CI 是干净环境，.packcheck/cache 不存在，
+    // 直接把它指给 npm 会导致 npm pack 写缓存失败——本地有该目录所以测不出来，
+    // 表现为"本地全绿、CI 红"。用临时目录更稳，也不污染仓库。
+    const packCache = join(work, 'npm-cache')
+    mkdirSync(packCache, { recursive: true })
     execFileSync('npm', ['pack', '--pack-destination', work], {
       cwd: abs,
       stdio: 'pipe',
-      env: { ...process.env, npm_config_cache: join(root, '.packcheck', 'cache') },
+      env: { ...process.env, npm_config_cache: packCache },
     })
     const localTgz = readdirSync(work).find((f) => f.endsWith('.tgz'))
     if (!localTgz) { bad('本地 npm pack 没有产出 tarball'); continue }
