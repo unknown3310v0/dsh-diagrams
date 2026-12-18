@@ -1,5 +1,9 @@
 # dsh-diagrams
 
+[![CI](https://github.com/unknown3310v0/dsh-diagrams/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/unknown3310v0/dsh-diagrams/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/dsh-diagrams.svg)](https://www.npmjs.com/package/dsh-diagrams)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/unknown3310v0/dsh-diagrams/blob/main/LICENSE)
+
 在 DSH 对话里直接渲染 **Mermaid** 和 **PlantUML** 图表 —— 代码块变成可缩放、可下载的图，而不是一堆文本。
 
 写完 ` ```mermaid ` 代码块发出去，图就出来了。点一下能放大、缩放、拖动，也能切回源码看。
@@ -135,9 +139,7 @@ PlantUML 服务端需要中文字体。插件会自动注入 `Microsoft YaHei` �
 
 ```sh
 pnpm install
-
-node scripts/check.mjs       # 静态自检
-node test/host.mjs           # Host 半行为
+pnpm test                    # 静态自检 + Host 半行为
 node scripts/pack-all.mjs    # 打包预演
 npm run dev                  # 以上全部 + 监视
 ```
@@ -150,6 +152,15 @@ git push origin v0.2.3
 ```
 
 详见 [DEV.md](DEV.md)。
+
+---
+
+## 贡献与维护
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) —— 开发、提交、CI 与发布规范
+- [DEV.md](DEV.md) —— 开发细节与多包工作区说明
+- [docs/market/README.md](docs/market/README.md) —— 插件市场上架材料
+- [SECURITY.md](SECURITY.md) —— 安全问题报告
 
 ---
 

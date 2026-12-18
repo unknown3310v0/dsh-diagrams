@@ -13,7 +13,7 @@
     "dev": "node scripts/watch.mjs",
     "dev:fast": "node scripts/watch.mjs --no-check",
     "pack:all": "node scripts/pack-all.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node scripts/check.mjs && node test/host.mjs"
   },
   "engines": {
     "node": ">=20"
