@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           # 刻意**不传 registry-url**。
@@ -55,7 +55,7 @@ jobs:
       # 之前固定 Node 20，跑了就会 ERR_UNKNOWN_BUILTIN_MODULE 直接失败。
       # 放在 setup-node 之后，确保用的就是上面那个 Node。
       - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11
 
