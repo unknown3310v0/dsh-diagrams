@@ -129,7 +129,8 @@ const allowedHosts = new Set([
 function walk(dir) {
   const out = []
   for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name === '.git') continue
+    // .npmrc 是 CI 发布前写入的临时认证文件，不在发布物的 files 列表里。
+    if (name === 'node_modules' || name === '.git' || name === '.npmrc') continue
     const full = join(dir, name)
     if (statSync(full).isDirectory()) out.push(...walk(full))
     else out.push(full)
