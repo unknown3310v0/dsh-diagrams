@@ -44,6 +44,12 @@ dsh plugin --profile web add dsh-diagram-plantuml
 
 ---
 
+## 版本兼容
+
+需要 DSH Web `0.2.2-rc.2` 及以上。三个包的 `engines.dsh` 均为 `>=0.2.2-rc.2 <0.5.0-0`，覆盖 0.2.2-rc.2 之后的 0.2.x / 0.3.x / 0.4.x，不包含 0.5 的预发布版本；下界来自 `conversation.chat.markdown.fence` 槽位的引入版本。已在 DSH 0.4.0-rc.1 上验证 Mermaid 与 PlantUML 围栏渲染、源码切换与放大控件。
+
+---
+
 ## 能做什么
 
 | 功能 | 说明 |
@@ -75,6 +81,9 @@ dsh plugin --profile web add dsh-diagram-plantuml
 > ⚠️ **这意味着图源码会发送到 plantuml.com。**
 > 画公开的示例图没问题；如果图里有业务架构、客户信息、内部系统细节，
 > 请按下面「改用自建服务」配置，让源码不出你的网络。
+>
+> 插件一次只使用一个渲染服务，**不会在公网与自建服务之间自动切换**。
+> 配置 `NEBULA_PLANTUML_URL` 后，源码只会发往你配置的地址。
 
 #### 改用自建服务
 
@@ -87,7 +96,7 @@ dsh web
 重启后启动日志会告诉你走的是哪个后端：
 
 ```
-[dsh-diagram-plantuml] 渲染代理已就绪：/nebula-plantuml/render → http://10.x.x.x:40310/uml_to_image（协议 custom，超时 20000ms）
+[dsh-diagram-plantuml] 渲染代理已就绪：/nebula-plantuml/render → http://你的服务地址:40310/uml_to_image（协议 custom，超时 20000ms）
 ```
 
 #### 自己起一个 PlantUML 服务
@@ -115,7 +124,8 @@ export NEBULA_PLANTUML_URL="http://127.0.0.1:8080/plantuml"
 
 **图没出来，显示「渲染失败，已显示源码」？**
 
-原因会直接写在红字里，按提示处理。PlantUML 最常见的是没配渲染服务或服务连不上。
+原因会直接写在红字里，按提示处理。PlantUML 最常见的是默认公网服务被网络拦截，
+或你配置的自建服务连不上。
 自建服务在内网时，记得 `unset NODE_USE_ENV_PROXY`（curl 认 `no_proxy` 里的 `10.*.*.*`
 这种 glob，Node 不认，内网请求会被错误地交给 `http_proxy`）。
 

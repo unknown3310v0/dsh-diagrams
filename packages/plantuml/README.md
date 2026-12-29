@@ -30,6 +30,9 @@ dsh plugin --profile web add dsh-diagram-plantuml
 > ⚠️ **图源码会发送到 plantuml.com。**
 > 画公开示例没问题；如果图里有业务架构、客户信息、内部系统细节，
 > 请按下面「改用自建服务」配置，让源码不出你的网络。
+>
+> 插件一次只使用一个渲染服务，**不会在公网与自建服务之间自动切换**。
+> 配置 `NEBULA_PLANTUML_URL` 后，源码只会发往你配置的地址。
 
 两个图表都想用？装聚合包 `dsh-diagrams` 一次搞定。
 

@@ -45,11 +45,20 @@ function loadVendorFile() {
   const roots = []
   try {
     const here = dirname(fileURLToPath(import.meta.url))
-    roots.push(resolve(here, '..'), resolve(here, '..', '..'))
+    // here 是 <插件>/lib。第二个根必须是插件所在包的根目录：
+    //   - 独立安装：<profile>/node_modules/dsh-diagram-mermaid → <profile>
+    //   - 聚合包安装：<plugins>/dsh-diagrams/node_modules/dsh-diagram-mermaid
+    //                 → <plugins>/dsh-diagrams
+    // 这样 join(root, 'node_modules', 'mermaid') 才能命中提升到上层的 mermaid。
+    roots.push(resolve(here, '..'), resolve(here, '..', '..', '..'))
     // link 安装时 import.meta.url 指向工作区真实路径，模块解析会完全绕开
     // profile；把 profile 的 node_modules 也显式试一遍，否则永远找不到引擎。
     const home = homedir()
     if (home) roots.push(join(home, '.dsh', 'profiles', 'web'), join(home, '.dsh', 'profiles'))
+    // HOME 与 DSH_HOME 可能指向不同位置（例如容器里 HOME=/workspace、
+    // DSH_HOME=/home/node/.dsh）。两处都试，避免只认 HOME 导致找不到引擎。
+    const dshHome = process.env.DSH_HOME
+    if (dshHome) roots.push(join(dshHome, 'profiles', 'web'), join(dshHome, 'profiles'))
   } catch {
     // 解析失败就只试工作区内的位置。
   }

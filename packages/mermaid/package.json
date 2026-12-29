@@ -1,6 +1,6 @@
 {
   "name": "dsh-diagram-mermaid",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Render Mermaid code fences in DSH chat as zoomable diagrams. Runs entirely in the browser; bundles its own copy of the shared UI shell.",
   "type": "module",
   "license": "MIT",
@@ -53,5 +53,8 @@
   "homepage": "https://github.com/unknown3310v0/dsh-diagrams#packages-mermaid",
   "bugs": {
     "url": "https://github.com/unknown3310v0/dsh-diagrams/issues"
+  },
+  "dependencies": {
+    "mermaid": "^11.17.2"
   }
 }

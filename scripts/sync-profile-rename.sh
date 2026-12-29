@@ -88,5 +88,5 @@ grep -n 'dsh-diagram' "$PKG" || true
 echo
 echo "接下来在终端执行（注意 unset 代理，否则内网请求会走 http_proxy 超时）："
 echo "  unset NODE_USE_ENV_PROXY"
-echo "  export NEBULA_PLANTUML_URL=\"http://10.57.230.74:40310\""
+echo "  export NEBULA_PLANTUML_URL=\"http://你的服务地址:端口\""
 echo "  dsh web"

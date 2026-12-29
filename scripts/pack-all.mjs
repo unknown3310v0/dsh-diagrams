@@ -48,9 +48,17 @@ for (const p of pkgs) {
     else bad(`入口 ${r} 声明了但不在包内`)
   }
 
-  // 2. 不该进包的东西：源码、测试、node_modules、.bak。
+  // 2. 不该进包的东西：源码、测试、node_modules、.bak、锁文件、.npmrc。
+  //    尤其是 package-lock.json / node_modules：它们会带出内网 registry 地址，
+  //    或者让用户拿到一份与 registry 版本不一致的副本。
   for (const p2 of paths) {
-    if (/(^|\/)(src|test|node_modules)\//.test(p2) || /\.bak/.test(p2)) {
+    if (
+      /(^|\/)(src|test|node_modules)\//.test(p2) ||
+      /\.bak/.test(p2) ||
+      /(^|\/)\.?package-lock\.json$/.test(p2) ||
+      /(^|\/)\.npmrc$/.test(p2) ||
+      /\.tgz$/.test(p2)
+    ) {
       bad(`不该发布的文件进了包：${p2}`)
     }
   }

@@ -61,6 +61,8 @@ dsh plugin --profile web add dsh-diagram-plantuml   # 只要 PlantUML
 > ⚠️ PlantUML 默认使用公网 `plantuml.com`，**图源码会发送到那里**。
 > 涉及敏感内容请配置自建服务，详见
 > [dsh-diagram-plantuml 说明](https://www.npmjs.com/package/dsh-diagram-plantuml)。
+>
+> 一次只使用一个渲染服务，不会在公网与自建服务之间自动切换。
 
 ---
 

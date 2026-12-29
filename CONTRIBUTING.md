@@ -16,6 +16,7 @@ node scripts/pack-all.mjs # 打包预演
 
 - [ ] `pnpm test` 通过
 - [ ] 两个功能包的 `lib/shell.js` 保持一致（`scripts/check.mjs` 会校验）
+- [ ] 发布物不含内网域名 / 内网 IP / `package-lock.json` / `node_modules`（`scripts/check.mjs` 与 `scripts/pack-all.mjs` 会校验）
 - [ ] 不提交 `.npmrc`、token 或未脱敏的源码示例
 - [ ] 修改市场材料时同步 `docs/market/` 与 README 说明
 

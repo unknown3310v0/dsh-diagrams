@@ -75,7 +75,15 @@ window.__ModuleLoader__.load({
               throw new Error(message || "图表源码过大，请拆分成多个图")
             })
           }
-          if (!res.ok) throw new Error("渲染代理返回 " + res.status)
+          // 代理在上游不可达/超时时会回 JSON { message }，把这条可执行的原因
+          // 原样展示给用户，而不是只丢一个状态码。非 JSON 响应再退回状态码。
+          if (!res.ok) {
+            return res.text().then(function (text) {
+              var message = ""
+              try { message = JSON.parse(text).message || "" } catch (e) { /* 非 JSON，退回状态码 */ }
+              throw new Error(message || ("渲染代理返回 " + res.status))
+            })
+          }
           // 代理缺失时宿主回退页会给出非 JSON 响应，先取文本再解析，
           // 否则 res.json() 只抛出无信息量的 "Unexpected end of JSON input"。
           return res.text().then(function (text) {

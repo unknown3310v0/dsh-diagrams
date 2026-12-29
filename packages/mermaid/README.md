@@ -27,6 +27,8 @@ dsh plugin --profile web add dsh-diagram-mermaid
 
 **不需要任何配置** —— 纯浏览器渲染，图不会离开你的机器，也不依赖任何后端服务。
 
+渲染引擎随插件一起安装，不依赖外部 CDN，也不需要额外安装 `dsh-mermaid`。
+
 > 两个图表都想用？装聚合包 `dsh-diagrams` 一次搞定。
 
 ---

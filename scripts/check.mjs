@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 静态自检：不启动 DSH，只做能在 Node 里确定完成的检查。
 // 目标是把"改完没坏"变成一个命令，而不是靠手动点页面。
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -14,7 +14,7 @@ let failures = 0
 function ok(msg) { console.log('  \x1b[32m✓\x1b[0m ' + msg) }
 function bad(msg) { failures++; console.log('  \x1b[31m✗\x1b[0m ' + msg) }
 
-console.log('\n[1/4] 语法检查')
+console.log('\n[1/5] 语法检查')
 for (const p of pkgs) {
   const dir = join(root, 'packages', p, 'lib')
   for (const f of ['index.js', 'client.js']) {
@@ -29,7 +29,7 @@ for (const p of pkgs) {
   }
 }
 
-console.log('\n[2/4] package.json 字段自洽（files / exports 指向的文件必须真实存在）')
+console.log('\n[2/5] package.json 字段自洽（files / exports 指向的文件必须真实存在）')
 for (const p of pkgs) {
   const dir = join(root, 'packages', p)
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
@@ -48,7 +48,7 @@ for (const p of pkgs) {
   }
 }
 
-console.log('\n[3/4] 共享外壳契约（两个包内联的 shell.js 必须一致，且都导出客户端用到的 API）')
+console.log('\n[3/5] 共享外壳契约（两个包内联的 shell.js 必须一致，且都导出客户端用到的 API）')
 // 外壳现在是两份拷贝：mermaid/lib/shell.js 与 plantuml/lib/shell.js。
 // 不一致就会出现"同一个按钮在两个包里行为不同"，而这类差异很难在界面上看出来，
 // 所以必须靠这里的逐字节比对来守。
@@ -81,7 +81,7 @@ for (const p of ['mermaid', 'plantuml']) {
   }
 }
 
-console.log('\n[4/4] 硬约束')
+console.log('\n[4/5] 硬约束')
 // 客户端插件 bundle 不能 import 裸模块：浏览器侧没有模块解析器。
 for (const p of pkgs) {
   const path = join(root, 'packages', p, 'lib/client.js')
@@ -98,6 +98,102 @@ else ok('plantuml/client.js 不含绝对后端地址')
 const puHost = readFileSync(join(root, 'packages/plantuml/lib/index.js'), 'utf8')
 if (puHost.includes("Allow: 'POST'")) ok('plantuml Host 的 405 带 Allow: POST')
 else bad('plantuml Host 的 405 缺少 Allow: POST')
+
+console.log('\n[5/5] 发布安全：不含内网信息 / 锁文件，版本与依赖一致')
+// 这里守的是发布前最容易犯的错：把内网部署物原样打包发出，
+// 或者三个包的版本号不一致导致发布到一半失败/用户装到旧子包。
+const lockFiles = [
+  join(root, 'package-lock.json'),
+  ...pkgs.map((p) => join(root, 'packages', p, 'package-lock.json')),
+]
+for (const file of lockFiles) {
+  if (existsSync(file)) bad(`存在 npm 锁文件 ${file.slice(root.length + 1)}：发布与安装应统一用 pnpm-lock.yaml，且不要带入内网 registry 地址`)
+  else ok(`不存在内网 npm 锁文件 ${file.slice(root.length + 1)}`)
+}
+
+// 不把具体内网域名写死在公开仓库里；用通用规则拦住内网地址、私有仓库主机
+// 以及未在允许清单中的外部主机。
+const privateIpRe = /\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/
+const internalRegistryRe = /artifactory|nexus|verdaccio/i
+const allowedHosts = new Set([
+  'github.com',
+  'www.npmjs.com',
+  'npmjs.com',
+  'www.plantuml.com',
+  'plantuml.com',
+  'www.w3.org',
+  '127.0.0.1',
+  'localhost',
+  'host',
+])
+function walk(dir) {
+  const out = []
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === '.git') continue
+    const full = join(dir, name)
+    if (statSync(full).isDirectory()) out.push(...walk(full))
+    else out.push(full)
+  }
+  return out
+}
+for (const p of pkgs) {
+  const dir = join(root, 'packages', p)
+  let leaked = false
+  for (const file of walk(dir)) {
+    const text = readFileSync(file, 'utf8')
+    const relative = file.slice(root.length + 1)
+    if (privateIpRe.test(text)) {
+      bad(`${relative} 含内网 IP 地址，不能进入发布物`)
+      leaked = true
+    }
+    if (internalRegistryRe.test(text)) {
+      bad(`${relative} 含内部 registry 字样，不能进入发布物`)
+      leaked = true
+    }
+    for (const match of text.matchAll(/https?:\/\/([^/\s)"'`<>\]]+)/g)) {
+      const rawHost = match[1]
+      if (!/^[a-zA-Z0-9.-]+$/.test(rawHost)) continue // 中文占位地址（如 http://你的服务地址）
+      const host = rawHost.split(':')[0].toLowerCase()
+      if (!allowedHosts.has(host)) {
+        bad(`${relative} 含非白名单主机 ${host}，请确认不是内网/临时域名`)
+        leaked = true
+      }
+    }
+  }
+  if (!leaked) ok(`${p}: 发布物源文件不含内网域名 / 地址`)
+}
+
+const rootPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const bundlePkg = JSON.parse(readFileSync(join(root, 'packages', 'bundle', 'package.json'), 'utf8'))
+const mermaidPkg = JSON.parse(readFileSync(join(root, 'packages', 'mermaid', 'package.json'), 'utf8'))
+for (const p of pkgs) {
+  const pkg = JSON.parse(readFileSync(join(root, 'packages', p, 'package.json'), 'utf8'))
+  if (pkg.version === rootPkg.version) ok(`${p}: 版本 ${pkg.version} 与根 package.json 一致`)
+  else bad(`${p}: 版本 ${pkg.version} 与根 package.json ${rootPkg.version} 不一致`)
+}
+for (const dep of ['dsh-diagram-mermaid', 'dsh-diagram-plantuml']) {
+  const spec = bundlePkg.dependencies && bundlePkg.dependencies[dep]
+  if (spec === 'workspace:*' || spec === rootPkg.version) ok(`bundle: 依赖 ${dep} 使用 ${spec}`)
+  else bad(`bundle: 依赖 ${dep} 是 ${spec}，应为 workspace:* 或 ${rootPkg.version}`)
+}
+if (mermaidPkg.dependencies && mermaidPkg.dependencies.mermaid) {
+  ok(`mermaid: 已声明渲染引擎依赖 mermaid@${mermaidPkg.dependencies.mermaid}`)
+} else {
+  bad('mermaid: 未声明 mermaid 依赖，安装后可能找不到渲染引擎')
+}
+
+const pnpmLockPath = join(root, 'pnpm-lock.yaml')
+if (existsSync(pnpmLockPath)) {
+  const lockText = readFileSync(pnpmLockPath, 'utf8')
+  const problems = []
+  if (privateIpRe.test(lockText)) problems.push('内网 IP')
+  if (internalRegistryRe.test(lockText)) problems.push('内部 registry 字样')
+  if (/https?:\/\//.test(lockText)) problems.push('registry URL')
+  if (problems.length > 0) bad(`pnpm-lock.yaml 含 ${problems.join('、')}`)
+  else ok('pnpm-lock.yaml 不含内网域名 / 地址 / registry URL')
+} else {
+  bad('缺少 pnpm-lock.yaml：无法保证可重复安装')
+}
 
 console.log(failures === 0 ? '\n\x1b[32m全部通过\x1b[0m\n' : `\n\x1b[31m${failures} 项失败\x1b[0m\n`)
 process.exit(failures === 0 ? 0 : 1)

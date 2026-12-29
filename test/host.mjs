@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Host 半行为验证：不启动 dsh，用假的 webServer 与 fetch 后端驱动真实插件代码。
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const require = createRequire(import.meta.url)
@@ -116,9 +118,9 @@ console.log('\n[用例 1b] 协议判定：/uml_to_image 走 custom，其余走 o
 {
   const mod = await import(join(root, 'packages/plantuml/lib/index.js'))
   for (const [url, expected] of [
-    ['http://10.57.230.74:40310', 'custom'],
+    ['http://192.0.2.1:40310', 'custom'],
     ['http://host:8080/uml_to_image', 'custom'],
-    ['http://10.57.230.74:40310/custom/path', 'custom'],
+    ['http://192.0.2.1:40310/custom/path', 'custom'],
     ['http://127.0.0.1:8080', 'custom'],
     // 官方 jetty 镜像跑在非默认端口，靠 /plantuml 路径判定为 official。
     ['http://127.0.0.1:8080/plantuml', 'official'],
@@ -166,10 +168,10 @@ console.log('\n[用例 3] 地址写法归一：host:port 与完整 URL 都应补
   // 恰好证明"地址被认了、路径归一正确"，同时不依赖任何网络可达性。
   const mod = await import(join(root, 'packages/plantuml/lib/index.js'))
   for (const raw of [
-    'http://10.57.230.74:40310',
-    'http://10.57.230.74:40310/',
-    'http://10.57.230.74:40310/uml_to_image',
-    'http://10.57.230.74:40310/custom/path',
+    'http://192.0.2.1:40310',
+    'http://192.0.2.1:40310/',
+    'http://192.0.2.1:40310/uml_to_image',
+    'http://192.0.2.1:40310/custom/path',
   ]) {
     process.env.NEBULA_PLANTUML_URL = raw
     const webServer = makeWebServer()
@@ -251,6 +253,38 @@ console.log('\n[用例 6] Mermaid 引擎路由：不得落在宿主 /api 前缀�
       try { reason = JSON.parse(res.text).reason } catch {}
       eq(reason, 'vendor-missing', '503 的 reason')
     }
+  }
+}
+
+console.log('\n[用例 6b] Mermaid 引擎查找：npm 提升安装时能在上层 node_modules 找到')
+{
+  // 模拟 npm 把 dsh-diagram-mermaid 与 mermaid 一起装在 <profile>/node_modules：
+  //   <tmp>/node_modules/dsh-diagram-mermaid/lib/index.js
+  //   <tmp>/node_modules/mermaid/dist/mermaid.min.js
+  // 旧代码只查到 <tmp>/node_modules/node_modules/mermaid，会漏掉后者而回 503。
+  const tmp = mkdtempSync(join(tmpdir(), 'nebula-mermaid-layout-'))
+  try {
+    const pkgDir = join(tmp, 'node_modules', 'dsh-diagram-mermaid')
+    mkdirSync(join(pkgDir, 'lib'), { recursive: true })
+    copyFileSync(join(root, 'packages/mermaid/package.json'), join(pkgDir, 'package.json'))
+    copyFileSync(join(root, 'packages/mermaid/lib/index.js'), join(pkgDir, 'lib/index.js'))
+    copyFileSync(join(root, 'packages/mermaid/lib/shell.js'), join(pkgDir, 'lib/shell.js'))
+    const engine = 'globalThis.__nebulaTestEngine = 1;'
+    mkdirSync(join(tmp, 'node_modules', 'mermaid', 'dist'), { recursive: true })
+    writeFileSync(join(tmp, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js'), engine)
+
+    const mod = await import(pathToFileURL(join(pkgDir, 'lib', 'index.js')).href + '?t=' + Date.now())
+    const webServer = makeWebServer()
+    mod.apply(makeCtx(webServer))
+    const route = webServer.routes.find((r) => r.path === '/nebula-mermaid/vendor/mermaid.js')
+    if (!route) bad('未注册 Mermaid 引擎路由')
+    else {
+      const res = await callHandler(route, { method: 'GET' })
+      if (res.status === 200 && res.text === engine) ok('从上层 node_modules/mermaid 读到引擎')
+      else bad(`未读到上层引擎：状态 ${res.status}，内容 ${JSON.stringify(res.text.slice(0, 60))}`)
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
   }
 }
 

@@ -37,16 +37,16 @@
 
 ### 任务 2：让 PlantUML 真正出图
 
-上一轮实测：**渲染后端 `http://10.57.230.74:40310/uml_to_image` 是通的**（200 / 0.63s），问题只在前端进程的环境变量。启动 dsh 前需要：
+上一轮实测：**渲染后端 `http://10.x.x.x:40310/uml_to_image` 是通的**（200 / 0.63s），问题只在前端进程的环境变量。启动 dsh 前需要：
 
 ```sh
 unset NODE_USE_ENV_PROXY          # 不 unset 则内网地址会被交给 http_proxy，必然超时
-export NEBULA_PLANTUML_URL="http://10.57.230.74:40310"
+export NEBULA_PLANTUML_URL="http://10.x.x.x:40310"
 dsh web
 ```
 
 成功标志：启动日志出现
-`[dsh-nebula-plantuml] 渲染代理已就绪：/nebula-plantuml/render → http://10.57.230.74:40310/uml_to_image`
+`[dsh-nebula-plantuml] 渲染代理已就绪：/nebula-plantuml/render → http://10.x.x.x:40310/uml_to_image`
 
 然后按 `DEV.md` 的 5 条验收清单点一遍。**第 3、4 条是上一轮真正修好的部分**，必须验：
 - 第 3 条：故意把 URL 写错重启 → 应显示红字原因，不是白屏
