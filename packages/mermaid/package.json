@@ -55,6 +55,6 @@
     "url": "https://github.com/unknown3310v0/dsh-diagrams/issues"
   },
   "dependencies": {
-    "mermaid": "^11.17.2"
+    "mermaid": "^13.0.0"
   }
 }
